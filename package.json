@@ -1,0 +1,13 @@
+{
+  "name": "qr-token-testing-platform",
+  "version": "1.0.0",
+  "description": "Unified QR Access Token Verification and Lifecycle Testing Platform",
+  "scripts": {
+    "install-all": "npm install --prefix client && npm install --prefix server",
+    "build": "npm run build --prefix client",
+    "start": "node server/index.js",
+    "dev": "npm run dev --prefix server"
+  },
+  "author": "",
+  "license": "MIT"
+}
