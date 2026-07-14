@@ -29,58 +29,354 @@ export default function App() {
   const [lastGeneratedToken, setLastGeneratedToken] = useState('');
 
   const handleDownloadGuide = () => {
-    const guideText = `# QR Authentication Integration Guide
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert('Please allow popups to download the integration guide.');
+      return;
+    }
 
-This guide describes how to generate secure, tamper-proof QR member access tokens compatible with our HMAC-SHA256 Token Lifecycle Validator.
+    const htmlContent = `<!DOCTYPE html>
+<html>
+<head>
+  <title>QR Token Integration Guide</title>
+  <meta charset="utf-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #1e293b;
+      background: #ffffff;
+      line-height: 1.6;
+      padding: 50px;
+      max-width: 850px;
+      margin: 0 auto;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #6366f1;
+      padding-bottom: 24px;
+      margin-bottom: 40px;
+    }
 
-## Cryptographic Overview
-Tokens are built as a compact, self-contained binary payload. This layout optimizes QR scan speed and ensures high security by appending a truncated 12-byte HMAC-SHA256 signature generated with a secret key.
+    .header-title-container {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
 
-## 1. Token Binary Layout Spec
+    .logo-badge {
+      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 22px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      box-shadow: 0 4px 10px rgba(99, 102, 241, 0.2);
+    }
 
-| Field Name | Data Type | Byte Length | Byte Offset | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **Version** | UInt8 | 1 | 0 | Token structure version. Set to \`1\`. |
-| **Key ID** | UInt16BE | 2 | 1 | Identifies the key used for signing. |
-| **Member ID Len** | UInt8 | 1 | 3 | Length of the Member ID string. |
-| **Member ID** | ASCII String | Variable (L) | 4 | Alphanumeric Member ID payload. |
-| **Issue Time** | UInt32BE | 4 | 4 + L | UNIX timestamp of generation (seconds). |
-| **Validity** | UInt16BE | 2 | 8 + L | Active TTL duration of the token (seconds). |
-| **Nonce** | Buffer | 4 | 10 + L | Random bytes to prevent replay attacks. |
-| **HMAC Signature**| Buffer | 12 | 14 + L | Truncated first 12 bytes of HMAC-SHA256. |
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0;
+      letter-spacing: -0.5px;
+    }
 
-*Total Token Size: 26 + L bytes*
+    .subtitle {
+      font-size: 13px;
+      color: #64748b;
+      font-weight: 500;
+      margin-top: 4px;
+    }
 
----
+    .meta-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: #e0e7ff;
+      color: #4f46e5;
+      padding: 6px 14px;
+      border-radius: 30px;
+      letter-spacing: 0.5px;
+    }
 
-## 2. Generator Implementation Steps
+    h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 36px;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
 
-### Step A: Build the Payload Buffer
-Allocate a buffer of size \`14 + L\` bytes (where \`L\` is the length of the Member ID string).
-1. Write the **Version** (\`1\`) at offset \`0\` (1 byte).
-2. Write the **Key ID** as a Big-Endian 16-bit unsigned integer at offset \`1\` (2 bytes).
-3. Write the **Member ID Length** at offset \`3\` (1 byte).
-4. Copy the **Member ID** ASCII string starting at offset \`4\` (L bytes).
-5. Write the **Issue Timestamp** (seconds since epoch) as a Big-Endian 32-bit unsigned integer at offset \`4 + L\` (4 bytes).
-6. Write the **Validity Period** (seconds) as a Big-Endian 16-bit unsigned integer at offset \`8 + L\` (2 bytes).
-7. Copy a cryptographically random 4-byte **Nonce** at offset \`10 + L\` (4 bytes).
+    h2::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 18px;
+      background: #6366f1;
+      border-radius: 2px;
+    }
 
-### Step B: Compute the HMAC Signature
-Using the **Secret Key** corresponding to your **Key ID**:
-1. Compute the \`HMAC-SHA256\` hash of the entire payload buffer created in Step A.
-2. Truncate this hash, extracting the **first 12 bytes** (96 bits).
+    p, li {
+      font-size: 14px;
+      color: #334155;
+    }
 
-### Step C: Assemble the Token
-1. Concatenate the \`14 + L\` payload buffer and the \`12\` bytes of the truncated HMAC signature to form a final \`26 + L\` byte buffer.
-2. Convert the entire buffer into a **Base64URL** (RFC 4648) string.
-3. Encode the Base64URL string into a standard QR code image.
+    p {
+      margin-bottom: 16px;
+    }
 
----
+    ul, ol {
+      margin-bottom: 20px;
+      padding-left: 20px;
+    }
 
-## 3. Node.js Code Example
+    li {
+      margin-bottom: 8px;
+    }
 
-\`\`\`javascript
-const crypto = require('crypto');
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 24px 0;
+    }
+
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 12px 14px;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    th {
+      background-color: #f8fafc;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    td {
+      color: #334155;
+    }
+
+    .bold-cell {
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .code-cell {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      color: #4f46e5;
+      background: #f8fafc;
+    }
+
+    pre {
+      background-color: #0f172a;
+      color: #f8fafc;
+      padding: 18px;
+      border-radius: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      overflow-x: auto;
+      margin: 20px 0;
+      line-height: 1.5;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      background-color: #f1f5f9;
+      color: #db2777;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
+    pre code {
+      background-color: transparent;
+      color: inherit;
+      padding: 0;
+      border-radius: 0;
+      font-size: 12px;
+    }
+
+    .callout {
+      background-color: #f5f3ff;
+      border-left: 4px solid #8b5cf6;
+      padding: 16px;
+      border-radius: 0 12px 12px 0;
+      margin: 24px 0;
+    }
+
+    .callout-title {
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      color: #6d28d9;
+      margin-bottom: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .callout p {
+      margin: 0;
+      font-size: 13px;
+      color: #5b21b6;
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+
+    @media print {
+      body {
+        padding: 20px;
+      }
+      .no-print {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-title-container">
+      <div class="logo-badge">QR</div>
+      <div>
+        <h1>QR Access Token Integration Guide</h1>
+        <div class="subtitle">Secure HMAC-SHA256 Token Lifecycle & Generation Spec</div>
+      </div>
+    </div>
+    <div class="meta-tag">Specification V1.0</div>
+  </div>
+
+  <!-- INTRO -->
+  <p>This integration guide defines the security specification and binary payload structure for generating secure, tamper-proof QR code access tokens compatible with the validation gateway.</p>
+
+  <div class="callout">
+    <div class="callout-title">Security Architecture Requirement</div>
+    <p>The access token utilizes a symmetric <strong>HMAC-SHA256 signature</strong> truncated to 12 bytes. This eliminates database lookup queries during local reader validation while maintaining high security against tampering or forging.</p>
+  </div>
+
+  <!-- TABLE SPEC -->
+  <h2>1. Token Binary Layout Layout Spec</h2>
+  <p>All values must be serialized sequentially into a raw binary buffer using Big-Endian byte ordering where applicable.</p>
+  
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 20%">Field Name</th>
+        <th style="width: 15%">Data Type</th>
+        <th style="width: 15%">Length (Bytes)</th>
+        <th style="width: 15%">Byte Offset</th>
+        <th>Description / Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="bold-cell">Version</td>
+        <td class="code-cell">UInt8</td>
+        <td>1</td>
+        <td>0</td>
+        <td>Version identifier. Constant value: <code>1</code>.</td>
+      </tr>
+      <tr>
+        <td class="bold-cell">Key ID</td>
+        <td class="code-cell">UInt16BE</td>
+        <td>2</td>
+        <td>1</td>
+        <td>Identifies the corresponding shared secret key.</td>
+      </tr>
+      <tr>
+        <td class="bold-cell">Member ID Len</td>
+        <td class="code-cell">UInt8</td>
+        <td>1</td>
+        <td>3</td>
+        <td>Byte length (L) of the Member ID string.</td>
+      </tr>
+      <tr>
+        <td class="bold-cell">Member ID</td>
+        <td class="code-cell">ASCII String</td>
+        <td>Variable (L)</td>
+        <td>4</td>
+        <td>Alphanumeric Member ID string (maximum 255 bytes).</td>
+      </tr>
+      <tr>
+        <td class="bold-cell">Issue Time</td>
+        <td class="code-cell">UInt32BE</td>
+        <td>4</td>
+        <td>4 + L</td>
+        <td>UNIX timestamp of generation (seconds since Epoch).</td>
+      </tr>
+      <tr>
+        <td class="bold-cell">Validity</td>
+        <td class="code-cell">UInt16BE</td>
+        <td>2</td>
+        <td>8 + L</td>
+        <td>TTL validity period of the token (seconds).</td>
+      </tr>
+      <tr>
+        <td class="bold-cell">Nonce</td>
+        <td class="code-cell">Buffer</td>
+        <td>4</td>
+        <td>10 + L</td>
+        <td>Random 4 bytes used to prevent replay attacks.</td>
+      </tr>
+      <tr>
+        <td class="bold-cell" style="color: #6366f1">HMAC Signature</td>
+        <td class="code-cell">Buffer</td>
+        <td>12</td>
+        <td>14 + L</td>
+        <td>First 12 bytes of HMAC-SHA256 over the payload buffer.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong>Total Serialized Token Size:</strong> <code>26 + L</code> bytes (where <code>L</code> is the length of the Member ID).</p>
+
+  <div class="page-break"></div>
+
+  <!-- STEPS -->
+  <h2>2. Implementation Sequence</h2>
+  <ol>
+    <li>
+      <strong>Allocate the Payload Buffer:</strong>
+      Create a byte buffer of size <code>14 + L</code> bytes. Pack the Version, Key ID, Member ID Length, Member ID, Issue Timestamp, Validity, and 4 random Nonce bytes at their respective offsets.
+    </li>
+    <li>
+      <strong>Compute Signature:</strong>
+      Retrieve the shared hex secret corresponding to your <code>Key ID</code>. Generate a standard <code>HMAC-SHA256</code> hash using the payload buffer as input.
+    </li>
+    <li>
+      <strong>Truncate and Concatenate:</strong>
+      Extract the first 12 bytes (96 bits) of the computed hash and append them to the end of the <code>14 + L</code> payload buffer.
+    </li>
+    <li>
+      <strong>Base64URL Encoding:</strong>
+      Convert the full <code>26 + L</code> byte buffer to a standard <strong>Base64URL</strong> string (RFC 4648, replacing <code>+</code> with <code>-</code>, <code>/</code> with <code>_</code>, and trimming trailing <code>=</code> padding).
+    </li>
+    <li>
+      <strong>Generate QR Code:</strong>
+      Generate a standard QR Code (with ECC level M or H recommended) using the Base64URL string as the raw text.
+    </li>
+  </ol>
+
+  <!-- CODE EXAMPLES -->
+  <h2>3. Reference Node.js/JavaScript Code Example</h2>
+  <pre><code>const crypto = require('crypto');
 
 function generateMemberQR({ memberId, keyId, secretHex, validitySeconds }) {
   const version = 1;
@@ -111,13 +407,10 @@ function generateMemberQR({ memberId, keyId, secretHex, validitySeconds }) {
 
   // Convert to Base64URL
   return tokenBuf.toString('base64url');
-}
-\`\`\`
+}</code></pre>
 
-## 4. Python Code Example
-
-\`\`\`python
-import time
+  <h2>4. Reference Python Code Example</h2>
+  <pre><code>import time
 import os
 import hmac
 import hashlib
@@ -147,18 +440,19 @@ def generate_member_qr(member_id: str, key_id: int, secret_hex: str, validity_se
     # Combine and encode to base64url (without padding)
     full_token = payload + truncated_signature
     b64_str = base64.urlsafe_b64encode(full_token).decode('ascii')
-    return b64_str.rstrip('=')
-\`\`\`
-`;
+    return b64_str.rstrip('=')</code></pre>
 
-    const blob = new Blob([guideText], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'QR_Integration_Guide.txt');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+</body>
+</html>`;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+    printWindow.focus();
+    
+    // Allow resource loading before printing
+    setTimeout(() => {
+      printWindow.print();
+    }, 500);
   };
   
   return (
