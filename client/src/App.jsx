@@ -18,7 +18,8 @@ import {
   XCircle,
   HelpCircle,
   TrendingUp,
-  FolderSync
+  FolderSync,
+  Download
 } from 'lucide-react';
 
 export default function App() {
@@ -26,6 +27,139 @@ export default function App() {
   
   // Shared state: when token is generated, we can auto-fill or copy it to the validator.
   const [lastGeneratedToken, setLastGeneratedToken] = useState('');
+
+  const handleDownloadGuide = () => {
+    const guideText = `# QR Authentication Integration Guide
+
+This guide describes how to generate secure, tamper-proof QR member access tokens compatible with our HMAC-SHA256 Token Lifecycle Validator.
+
+## Cryptographic Overview
+Tokens are built as a compact, self-contained binary payload. This layout optimizes QR scan speed and ensures high security by appending a truncated 12-byte HMAC-SHA256 signature generated with a secret key.
+
+## 1. Token Binary Layout Spec
+
+| Field Name | Data Type | Byte Length | Byte Offset | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| **Version** | UInt8 | 1 | 0 | Token structure version. Set to \`1\`. |
+| **Key ID** | UInt16BE | 2 | 1 | Identifies the key used for signing. |
+| **Member ID Len** | UInt8 | 1 | 3 | Length of the Member ID string. |
+| **Member ID** | ASCII String | Variable (L) | 4 | Alphanumeric Member ID payload. |
+| **Issue Time** | UInt32BE | 4 | 4 + L | UNIX timestamp of generation (seconds). |
+| **Validity** | UInt16BE | 2 | 8 + L | Active TTL duration of the token (seconds). |
+| **Nonce** | Buffer | 4 | 10 + L | Random bytes to prevent replay attacks. |
+| **HMAC Signature**| Buffer | 12 | 14 + L | Truncated first 12 bytes of HMAC-SHA256. |
+
+*Total Token Size: 26 + L bytes*
+
+---
+
+## 2. Generator Implementation Steps
+
+### Step A: Build the Payload Buffer
+Allocate a buffer of size \`14 + L\` bytes (where \`L\` is the length of the Member ID string).
+1. Write the **Version** (\`1\`) at offset \`0\` (1 byte).
+2. Write the **Key ID** as a Big-Endian 16-bit unsigned integer at offset \`1\` (2 bytes).
+3. Write the **Member ID Length** at offset \`3\` (1 byte).
+4. Copy the **Member ID** ASCII string starting at offset \`4\` (L bytes).
+5. Write the **Issue Timestamp** (seconds since epoch) as a Big-Endian 32-bit unsigned integer at offset \`4 + L\` (4 bytes).
+6. Write the **Validity Period** (seconds) as a Big-Endian 16-bit unsigned integer at offset \`8 + L\` (2 bytes).
+7. Copy a cryptographically random 4-byte **Nonce** at offset \`10 + L\` (4 bytes).
+
+### Step B: Compute the HMAC Signature
+Using the **Secret Key** corresponding to your **Key ID**:
+1. Compute the \`HMAC-SHA256\` hash of the entire payload buffer created in Step A.
+2. Truncate this hash, extracting the **first 12 bytes** (96 bits).
+
+### Step C: Assemble the Token
+1. Concatenate the \`14 + L\` payload buffer and the \`12\` bytes of the truncated HMAC signature to form a final \`26 + L\` byte buffer.
+2. Convert the entire buffer into a **Base64URL** (RFC 4648) string.
+3. Encode the Base64URL string into a standard QR code image.
+
+---
+
+## 3. Node.js Code Example
+
+\`\`\`javascript
+const crypto = require('crypto');
+
+function generateMemberQR({ memberId, keyId, secretHex, validitySeconds }) {
+  const version = 1;
+  const issueTime = Math.floor(Date.now() / 1000);
+  const memberIdBuf = Buffer.from(memberId, 'ascii');
+  const memberIdLen = memberIdBuf.length;
+  const nonceBuf = crypto.randomBytes(4);
+
+  // Allocate header (4 bytes) + memberId (L bytes) + trailer (10 bytes)
+  const payloadBuf = Buffer.alloc(4 + memberIdLen + 10);
+  payloadBuf.writeUInt8(version, 0);
+  payloadBuf.writeUInt16BE(keyId, 1);
+  payloadBuf.writeUInt8(memberIdLen, 3);
+  memberIdBuf.copy(payloadBuf, 4);
+
+  const trailerOffset = 4 + memberIdLen;
+  payloadBuf.writeUInt32BE(issueTime, trailerOffset);
+  payloadBuf.writeUInt16BE(validitySeconds, trailerOffset + 4);
+  nonceBuf.copy(payloadBuf, trailerOffset + 6, 0, 4);
+
+  // Calculate HMAC-SHA256 and truncate to 12 bytes
+  const secretKey = Buffer.from(secretHex, 'hex');
+  const hmac = crypto.createHmac('sha256', secretKey).update(payloadBuf).digest();
+  const truncatedHmac = hmac.subarray(0, 12);
+
+  // Combine payload and HMAC
+  const tokenBuf = Buffer.concat([payloadBuf, truncatedHmac]);
+
+  // Convert to Base64URL
+  return tokenBuf.toString('base64url');
+}
+\`\`\`
+
+## 4. Python Code Example
+
+\`\`\`python
+import time
+import os
+import hmac
+import hashlib
+import base64
+
+def generate_member_qr(member_id: str, key_id: int, secret_hex: str, validity_seconds: int) -> str:
+    version = 1
+    issue_time = int(time.time())
+    member_id_bytes = member_id.encode('ascii')
+    member_id_len = len(member_id_bytes)
+    nonce = os.urandom(4)
+    
+    # Pack header (version 1B, key_id 2B, member_id_len 1B)
+    header = bytes([version]) + key_id.to_bytes(2, byteorder='big') + bytes([member_id_len])
+    
+    # Pack trailer (issued_at 4B, validity 2B, nonce 4B)
+    trailer = issue_time.to_bytes(4, byteorder='big') + validity_seconds.to_bytes(2, byteorder='big') + nonce
+    
+    # Assemble payload
+    payload = header + member_id_bytes + trailer
+    
+    # Calculate HMAC
+    secret_key = bytes.fromhex(secret_hex)
+    signature = hmac.new(secret_key, payload, hashlib.sha256).digest()
+    truncated_signature = signature[:12]
+    
+    # Combine and encode to base64url (without padding)
+    full_token = payload + truncated_signature
+    b64_str = base64.urlsafe_b64encode(full_token).decode('ascii')
+    return b64_str.rstrip('=')
+\`\`\`
+`;
+
+    const blob = new Blob([guideText], { type: 'text/markdown;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'QR_Integration_Guide.md');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
   
   return (
     <div className="min-h-screen flex flex-col font-sans">
@@ -44,28 +178,38 @@ export default function App() {
             </div>
           </div>
           
-          <div className="flex gap-2 bg-slate-900/80 p-1.5 rounded-xl border border-slate-800">
+          <div className="flex items-center gap-4">
+            <div className="flex gap-2 bg-slate-900/80 p-1.5 rounded-xl border border-slate-800">
+              <button
+                onClick={() => setActiveTab('generator')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
+                  activeTab === 'generator'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                }`}
+              >
+                <Cpu className="w-4 h-4" />
+                Token Generator
+              </button>
+              <button
+                onClick={() => setActiveTab('validator')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
+                  activeTab === 'validator'
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                Token Validator
+              </button>
+            </div>
+
             <button
-              onClick={() => setActiveTab('generator')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
-                activeTab === 'generator'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-              }`}
+              onClick={handleDownloadGuide}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border border-indigo-500/20 bg-indigo-600/10 text-indigo-300 hover:text-white hover:bg-indigo-600 transition-all duration-200 shadow-md shadow-indigo-600/5"
             >
-              <Cpu className="w-4 h-4" />
-              Token Generator
-            </button>
-            <button
-              onClick={() => setActiveTab('validator')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${
-                activeTab === 'validator'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              Token Validator
+              <Download className="w-4 h-4" />
+              Download Guide
             </button>
           </div>
         </div>
