@@ -15,7 +15,7 @@ const { getDeviceById } = require('../config/devices');
  * - Nonce: 4 bytes (Buffer)
  * - HMAC: 12 bytes (Buffer, first 12 bytes of HMAC-SHA256)
  */
-function createToken({ memberId, deviceId, validity, issuedAt, manualNonce }) {
+function createToken({ memberId, deviceId, validity, issuedAt, manualNonce, customSecret }) {
   // 1. Validate inputs
   if (!memberId || typeof memberId !== 'string') {
     throw new Error('Member ID must be a valid string.');
@@ -73,7 +73,7 @@ function createToken({ memberId, deviceId, validity, issuedAt, manualNonce }) {
   nonceBuf.copy(payloadBuf, trailerOffset + 6, 0, 4);
 
   // 4. Calculate HMAC-SHA256 and truncate to 12 bytes
-  const secretKey = Buffer.from(device.secret, 'hex');
+  const secretKey = customSecret ? Buffer.from(customSecret, 'hex') : Buffer.from(device.secret, 'hex');
   const hmacFull = crypto.createHmac('sha256', secretKey).update(payloadBuf).digest();
   const hmacTruncated = hmacFull.subarray(0, 12);
 

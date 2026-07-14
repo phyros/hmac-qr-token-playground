@@ -9,11 +9,15 @@ const replayCache = require('../cache/replayCache');
 // POST /api/token/create
 router.post('/create', async (req, res) => {
   try {
-    const { memberId, deviceId, validity, issuedAt, manualNonce, extraBytes } = req.body;
+    const { memberId, deviceId, validity, issuedAt, manualNonce, extraBytes, customSecret } = req.body;
 
     // Validate Member ID rules at API level: Allow alphanumeric of any length
     if (!memberId || typeof memberId !== 'string' || !/^[A-Za-z0-9]+$/.test(memberId)) {
       return res.status(400).json({ error: 'Member ID must be an alphanumeric string.' });
+    }
+
+    if (customSecret && (!typeof customSecret === 'string' || !/^[0-9A-Fa-f]+$/.test(customSecret))) {
+      return res.status(400).json({ error: 'Custom Secret must be a valid hex string.' });
     }
 
     // Convert types if they are sent as strings
@@ -28,6 +32,7 @@ router.post('/create', async (req, res) => {
       validity: val,
       issuedAt: iss,
       manualNonce,
+      customSecret,
     });
 
     let finalTokenStr = tokenData.tokenStr;
@@ -42,14 +47,17 @@ router.post('/create', async (req, res) => {
       finalLength = bloatedBuf.length;
     }
 
-    // Return the raw token string in the 'qr' field instead of a base64 image data URL
-    // as per: "Give me The QR string not a QR image format."
+    // Generate base64 QR Code image data URL
+    const qrImageUrl = await QRCode.toDataURL(finalTokenStr, { margin: 2, scale: 6 });
+
+    // Return the raw token string in the 'qr' field
     const qrFieldVal = finalTokenStr;
 
     return res.json({
       token: finalTokenStr,
       length: finalTokenStr.length, // Base64URL string length
       qr: qrFieldVal,
+      qrImageUrl,
       // Include metadata for payload details display in generator
       details: {
         version: 1,
@@ -60,6 +68,7 @@ router.post('/create', async (req, res) => {
         validity: val,
         nonce: tokenData.nonceHex,
         hmac: tokenData.hmacHex,
+        signingKey: customSecret ? customSecret.toUpperCase() : null,
       },
     });
   } catch (error) {
@@ -71,9 +80,13 @@ router.post('/create', async (req, res) => {
 // POST /api/token/validate
 router.post('/validate', async (req, res) => {
   try {
-    const { token } = req.body;
+    const { token, customSecret } = req.body;
     if (!token || typeof token !== 'string') {
       return res.status(400).json({ error: 'Token is required' });
+    }
+
+    if (customSecret && (!typeof customSecret === 'string' || !/^[0-9A-Fa-f]+$/.test(customSecret))) {
+      return res.status(400).json({ error: 'Custom Secret override must be a valid hex string.' });
     }
 
     // Decode token bytes
@@ -92,10 +105,9 @@ router.post('/validate', async (req, res) => {
 
     const { version, keyId, memberId, issuedAt, validity, nonceHex, hmacHex, rawPayload, rawHmac } = decoded;
 
-    // 1. Check Device
-    // Find device that uses this key ID
+    // 1. Check Device (allow proceeding if customSecret is specified)
     const device = devices.find((d) => d.keyId === keyId);
-    if (!device) {
+    if (!device && !customSecret) {
       return res.json({
         valid: false,
         memberId: memberId.trim(),
@@ -123,7 +135,8 @@ router.post('/validate', async (req, res) => {
 
     // 2. Validate HMAC
     const crypto = require('crypto');
-    const secretKey = Buffer.from(device.secret, 'hex');
+    const secretKeyHex = customSecret || (device ? device.secret : null);
+    const secretKey = Buffer.from(secretKeyHex, 'hex');
     const expectedHmacFull = crypto.createHmac('sha256', secretKey).update(rawPayload).digest();
     const expectedHmacTruncated = expectedHmacFull.subarray(0, 12);
     const expectedHmacHex = expectedHmacTruncated.toString('hex').toUpperCase();
@@ -133,7 +146,7 @@ router.post('/validate', async (req, res) => {
       return res.json({
         valid: false,
         memberId: memberId.trim(),
-        deviceId: device.deviceId,
+        deviceId: device ? device.deviceId : null,
         keyId,
         issuedAt,
         expiresAt: issuedAt + validity,
@@ -141,8 +154,8 @@ router.post('/validate', async (req, res) => {
         details: {
           version,
           keyId,
-          deviceId: device.deviceId,
-          deviceName: `Device ${device.deviceId}`,
+          deviceId: device ? device.deviceId : null,
+          deviceName: device ? `Device ${device.deviceId}` : 'Custom Override',
           memberId: memberId.trim(),
           issuedAt,
           expiresAt: issuedAt + validity,
@@ -164,7 +177,7 @@ router.post('/validate', async (req, res) => {
       return res.json({
         valid: false,
         memberId: memberId.trim(),
-        deviceId: device.deviceId,
+        deviceId: device ? device.deviceId : null,
         keyId,
         issuedAt,
         expiresAt,
@@ -172,8 +185,8 @@ router.post('/validate', async (req, res) => {
         details: {
           version,
           keyId,
-          deviceId: device.deviceId,
-          deviceName: `Device ${device.deviceId}`,
+          deviceId: device ? device.deviceId : null,
+          deviceName: device ? `Device ${device.deviceId}` : 'Custom Override',
           memberId: memberId.trim(),
           issuedAt,
           expiresAt,
@@ -194,7 +207,7 @@ router.post('/validate', async (req, res) => {
       return res.json({
         valid: false,
         memberId: memberId.trim(),
-        deviceId: device.deviceId,
+        deviceId: device ? device.deviceId : null,
         keyId,
         issuedAt,
         expiresAt,
@@ -202,8 +215,8 @@ router.post('/validate', async (req, res) => {
         details: {
           version,
           keyId,
-          deviceId: device.deviceId,
-          deviceName: `Device ${device.deviceId}`,
+          deviceId: device ? device.deviceId : null,
+          deviceName: device ? `Device ${device.deviceId}` : 'Custom Override',
           memberId: memberId.trim(),
           issuedAt,
           expiresAt,
@@ -226,7 +239,7 @@ router.post('/validate', async (req, res) => {
     return res.json({
       valid: true,
       memberId: memberId.trim(),
-      deviceId: device.deviceId,
+      deviceId: device ? device.deviceId : null,
       keyId,
       issuedAt,
       expiresAt,
@@ -234,8 +247,8 @@ router.post('/validate', async (req, res) => {
       details: {
         version,
         keyId,
-        deviceId: device.deviceId,
-        deviceName: `Device ${device.deviceId}`,
+        deviceId: device ? device.deviceId : null,
+        deviceName: device ? `Device ${device.deviceId}` : 'Custom Override',
         memberId: memberId.trim(),
         issuedAt,
         expiresAt,

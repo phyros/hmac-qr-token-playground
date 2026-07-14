@@ -1,5 +1,6 @@
 // client/src/App.jsx
 import React, { useState, useEffect } from 'react';
+import { Html5QrcodeScanner } from 'html5-qrcode';
 import { 
   QrCode, 
   ShieldCheck, 
@@ -18,9 +19,13 @@ import {
   XCircle,
   HelpCircle,
   TrendingUp,
-  FolderSync,
-  Download
 } from 'lucide-react';
+
+const DEVICE_SECRETS = {
+  '1': '9F4A1B2C3D4E5F60718293A4B5C6D7E8',
+  '2': 'AB3912CD34EF5678901234567890ABCD',
+  '3': '81CE9F0A1B2C3D4E5F6A7B8C9D0E1F2A'
+};
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('generator'); // 'generator' | 'validator'
@@ -547,6 +552,8 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
   const [manualNonce, setManualNonce] = useState('8A35CF12');
   const [artificiallyIncrease, setArtificiallyIncrease] = useState(false);
   const [extraBytes, setExtraBytes] = useState('50');
+  const [overrideSecret, setOverrideSecret] = useState(false);
+  const [customSecret, setCustomSecret] = useState('');
 
   // Outputs
   const [result, setResult] = useState(null);
@@ -593,6 +600,7 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
         issuedAt,
         manualNonce: useRandomNonce ? null : manualNonce,
         extraBytes: artificiallyIncrease ? parseInt(extraBytes, 10) : 0,
+        customSecret: overrideSecret ? customSecret : null,
       };
 
       const res = await fetch('/api/token/create', {
@@ -762,6 +770,61 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
               </div>
             </div>
 
+            {/* Secret Key Configuration */}
+            <div className="p-4 bg-slate-900/40 rounded-xl border border-slate-800 flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                  <span>Symmetric HMAC Signing Key</span>
+                  <span className="font-mono text-[10px] text-slate-500">Auto-mapped by Key ID</span>
+                </label>
+                
+                {/* Default key display */}
+                <div className="text-xs bg-slate-950/60 p-2.5 rounded-lg border border-slate-900 font-mono text-slate-400 break-all select-all">
+                  Default Key: <strong className="text-indigo-300">{DEVICE_SECRETS[deviceId]}</strong>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 mt-1">
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    id="overrideSecret"
+                    checked={overrideSecret}
+                    onChange={(e) => {
+                      setOverrideSecret(e.target.checked);
+                      if (!e.target.checked) setCustomSecret('');
+                    }}
+                    className="w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700"
+                  />
+                  <label htmlFor="overrideSecret" className="text-sm font-semibold text-slate-300 select-none">
+                    Override Default Secret Key (Custom Signing)
+                  </label>
+                </div>
+
+                {overrideSecret && (
+                  <div className="flex flex-col gap-1.5 pl-7 mt-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Custom Secret Key (32-byte Hex / 64 characters)
+                    </label>
+                    <input
+                      type="text"
+                      value={customSecret}
+                      onChange={(e) => setCustomSecret(e.target.value.toUpperCase())}
+                      maxLength={64}
+                      placeholder="e.g. 9F4A1B2C3D4E5F60718293A4B5C6D7E8..."
+                      className="w-full bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono text-indigo-300 tracking-wider"
+                    />
+                    <div className="flex justify-between text-[10px] text-slate-500">
+                      <span>Length: {customSecret.length} / 64 chars</span>
+                      {customSecret.length > 0 && customSecret.length !== 64 && (
+                        <span className="text-amber-400 font-semibold">Must be exactly 64 hex characters (32 bytes)</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* Nonce Configuration */}
             <div className="p-4 bg-slate-900/40 rounded-xl border border-slate-800 flex flex-col gap-3">
               <div className="flex items-center gap-3">
@@ -863,6 +926,17 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 border-b border-[rgba(255,255,255,0.06)] pb-2 w-full">
                 Security Token QR String
               </h3>
+              
+              {/* QR Code Image Display */}
+              {result.qrImageUrl && (
+                <div className="p-3.5 bg-white rounded-2xl border border-slate-700 flex items-center justify-center max-w-[170px] mt-1 shadow-lg">
+                  <img
+                    src={result.qrImageUrl}
+                    alt="Scannable QR Code"
+                    className="w-full h-auto object-contain select-none pointer-events-none"
+                  />
+                </div>
+              )}
               
               <div className="w-full flex flex-col gap-2 mt-2">
                 <textarea
@@ -975,6 +1049,17 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
                     {result.details.hmac}
                   </span>
                 </div>
+
+                {result.details.signingKey && (
+                  <div className="flex justify-between items-start text-xs py-1.5 border-b border-white/5 gap-4">
+                    <span className="text-slate-400 font-semibold flex items-center gap-1.5 flex-shrink-0">
+                      <Key className="w-3.5 h-3.5" /> Custom Signing Key
+                    </span>
+                    <span className="font-mono font-bold text-indigo-300 break-all text-right max-w-[200px]">
+                      {result.details.signingKey}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Full token string visualization */}
@@ -1016,6 +1101,13 @@ function ValidatorPage({ prefilledToken }) {
   const [error, setError] = useState('');
   const [copiedText, setCopiedText] = useState(false);
 
+  // Camera integration state
+  const [showScanner, setShowScanner] = useState(false);
+
+  // Custom secret override state
+  const [overrideSecret, setOverrideSecret] = useState(false);
+  const [customSecret, setCustomSecret] = useState('');
+
   // Sync pre-filled token when user navigates via click
   useEffect(() => {
     if (prefilledToken) {
@@ -1025,7 +1117,32 @@ function ValidatorPage({ prefilledToken }) {
     }
   }, [prefilledToken]);
 
-  const handleValidateDirect = async (tokenStr) => {
+  // Handle camera scanner lifecycle
+  useEffect(() => {
+    if (showScanner) {
+      const scanner = new Html5QrcodeScanner("qr-reader", {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1.0
+      }, false);
+
+      scanner.render((decodedText) => {
+        setTokenInput(decodedText);
+        setShowScanner(false);
+        scanner.clear().catch(err => console.error("Failed to clear scanner on scan", err));
+        // Validate immediately
+        handleValidateDirect(decodedText);
+      }, (error) => {
+        // Verbose scan failure callbacks can be ignored
+      });
+
+      return () => {
+        scanner.clear().catch(err => console.error("Failed to clear scanner on unmount", err));
+      };
+    }
+  }, [showScanner]);
+
+  const handleValidateDirect = async (tokenStr, verifySecret = null) => {
     if (!tokenStr || tokenStr.trim() === '') return;
     setError('');
     setLoading(true);
@@ -1035,7 +1152,10 @@ function ValidatorPage({ prefilledToken }) {
       const res = await fetch('/api/token/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tokenStr.trim() }),
+        body: JSON.stringify({ 
+          token: tokenStr.trim(),
+          customSecret: verifySecret !== null ? verifySecret : (overrideSecret ? customSecret : null)
+        }),
       });
 
       const data = await res.json();
@@ -1066,9 +1186,12 @@ function ValidatorPage({ prefilledToken }) {
     ];
 
     // Device validation step
-    if (validationResult.details?.deviceId) {
-      steps.push({ name: 'Identify Device ID & Key ID', status: 'success', desc: `Mapped to Device ${validationResult.details.deviceId}` });
-      steps.push({ name: 'Load HMAC Secret Key', status: 'success', desc: 'Secret retrieved from configurations' });
+    if (validationResult.details?.deviceName && validationResult.details?.deviceName !== 'Unknown') {
+      steps.push({ name: 'Identify Device ID & Key ID', status: 'success', desc: `Mapped to ${validationResult.details.deviceName}` });
+      steps.push({ name: 'Load HMAC Secret Key', status: 'success', desc: 'Secret retrieved from configurations or custom override' });
+    } else if (overrideSecret) {
+      steps.push({ name: 'Identify Device ID & Key ID', status: 'success', desc: `Mapped to Custom Key (Device ID: ${validationResult.details?.deviceId || 'N/A'})` });
+      steps.push({ name: 'Load HMAC Secret Key', status: 'success', desc: 'Symmetric key overridden by user' });
     } else {
       steps.push({ name: 'Identify Device ID & Key ID', status: 'fail', desc: 'Unknown Device Key ID' });
       return steps; // Halt steps
@@ -1145,6 +1268,32 @@ function ValidatorPage({ prefilledToken }) {
           )}
 
           <form onSubmit={handleFormValidate} className="flex flex-col gap-4">
+            {/* Camera QR Scanner Integration */}
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => setShowScanner(!showScanner)}
+                className={`w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2 border transition-all duration-200 ${
+                  showScanner 
+                    ? 'bg-rose-600/10 border-rose-500/30 text-rose-400 hover:bg-rose-600/20' 
+                    : 'bg-indigo-600/10 border-indigo-500/25 text-indigo-400 hover:bg-indigo-600/20 hover:border-indigo-500/40 shadow-md shadow-indigo-600/5'
+                }`}
+              >
+                <Smartphone className="w-4 h-4" />
+                {showScanner ? 'Cancel Camera Scan' : 'Scan QR with Camera'}
+              </button>
+
+              {showScanner && (
+                <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-xl flex flex-col gap-3 mt-1 relative overflow-hidden animate-glow">
+                  <div className="flex justify-between items-center text-[11px] font-bold text-slate-400 pb-1.5 border-b border-slate-900">
+                    <span>Align QR Code within the camera frame</span>
+                    <span className="animate-pulse text-emerald-400 flex items-center gap-1">● Camera Active</span>
+                  </div>
+                  <div id="qr-reader" className="w-full overflow-hidden rounded-lg border border-slate-800 bg-slate-950"></div>
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-col gap-2">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
                 <span>Enter Base64URL QR Token String</span>
@@ -1161,10 +1310,51 @@ function ValidatorPage({ prefilledToken }) {
               <textarea
                 value={tokenInput}
                 onChange={(e) => setTokenInput(e.target.value)}
-                placeholder="Paste token string here (e.g. AQAHQUJDMTIzNDU2Nzg5MmnV...)"
+                placeholder="Paste token string here or scan a QR using the camera..."
                 rows={5}
                 className="w-full bg-slate-900/60 border border-slate-800 rounded-xl px-4 py-3 text-xs font-mono text-indigo-300 tracking-wider leading-relaxed resize-y focus:border-indigo-500"
               />
+            </div>
+
+            {/* Custom Secret Override */}
+            <div className="p-4 bg-slate-900/40 rounded-xl border border-slate-800 flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  id="validatorOverrideSecret"
+                  checked={overrideSecret}
+                  onChange={(e) => {
+                    setOverrideSecret(e.target.checked);
+                    if (!e.target.checked) setCustomSecret('');
+                  }}
+                  className="w-4 h-4 rounded text-indigo-600 bg-slate-800 border-slate-700"
+                />
+                <label htmlFor="validatorOverrideSecret" className="text-sm font-semibold text-slate-300 select-none">
+                  Override Verification Secret Key (Custom Verify)
+                </label>
+              </div>
+
+              {overrideSecret && (
+                <div className="flex flex-col gap-1.5 pl-7 mt-1.5">
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Custom Verification Key (32-byte Hex / 64 characters)
+                  </label>
+                  <input
+                    type="text"
+                    value={customSecret}
+                    onChange={(e) => setCustomSecret(e.target.value.toUpperCase())}
+                    maxLength={64}
+                    placeholder="e.g. AB3912CD34EF5678901234567890ABCD..."
+                    className="w-full bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono text-indigo-300 tracking-wider"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>Length: {customSecret.length} / 64 chars</span>
+                    {customSecret.length > 0 && customSecret.length !== 64 && (
+                      <span className="text-amber-400 font-semibold">Must be exactly 64 hex characters (32 bytes)</span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Quick Demo cases helper list */}
