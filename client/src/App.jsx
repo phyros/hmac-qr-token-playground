@@ -151,11 +151,11 @@ def generate_member_qr(member_id: str, key_id: int, secret_hex: str, validity_se
 \`\`\`
 `;
 
-    const blob = new Blob([guideText], { type: 'text/markdown;charset=utf-8;' });
+    const blob = new Blob([guideText], { type: 'text/plain;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'QR_Integration_Guide.md');
+    link.setAttribute('download', 'QR_Integration_Guide.txt');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
