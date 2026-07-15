@@ -33,19 +33,11 @@ router.post('/create', async (req, res) => {
       issuedAt: iss,
       manualNonce,
       customSecret,
+      extraBytes,
     });
 
     let finalTokenStr = tokenData.tokenStr;
     let finalLength = tokenData.buffer.length;
-
-    // Artificially increase payload for long token testing if requested
-    if (extraBytes && parseInt(extraBytes, 10) > 0) {
-      const extraCount = parseInt(extraBytes, 10);
-      const dummyBuf = Buffer.alloc(extraCount, 0); // extra zero bytes
-      const bloatedBuf = Buffer.concat([tokenData.buffer, dummyBuf]);
-      finalTokenStr = bloatedBuf.toString('base64url');
-      finalLength = bloatedBuf.length;
-    }
 
     // Generate base64 QR Code image data URL
     const qrImageUrl = await QRCode.toDataURL(finalTokenStr, { margin: 2, scale: 6 });
@@ -56,6 +48,7 @@ router.post('/create', async (req, res) => {
     return res.json({
       token: finalTokenStr,
       length: finalTokenStr.length, // Base64URL string length
+      retries: tokenData.retries,
       qr: qrFieldVal,
       qrImageUrl,
       // Include metadata for payload details display in generator

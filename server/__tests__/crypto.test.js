@@ -36,6 +36,8 @@ describe('QR Access Token Testing Platform - Crypto & Validation', () => {
     expect(tokenBuf.length).toBe(39);
     expect(result.tokenStr.length).toBeLessThan(100);
     expect(result.tokenStr.length).toBe(52); // 39 bytes base64url length is 52 characters
+    expect(typeof result.retries).toBe('number');
+    expect(result.retries).toBeGreaterThanOrEqual(0);
   });
 
   test('Should correctly decode the generated token payload values', () => {
@@ -74,5 +76,40 @@ describe('QR Access Token Testing Platform - Crypto & Validation', () => {
     // Second time should trigger replay detected
     const isReplay2 = replayCache.checkAndStore(result.nonceHex, expiresAt);
     expect(isReplay2).toBe(true);
+  });
+
+  test('Should never include hyphen "-" or underscore "_" characters in the generated tokens', () => {
+    // Generate 50 tokens to ensure random nonces do not produce hyphens or underscores
+    for (let i = 0; i < 50; i++) {
+      const result = createToken({
+        memberId,
+        deviceId,
+        validity,
+        issuedAt,
+      });
+      expect(result.tokenStr).not.toContain('-');
+      expect(result.tokenStr).not.toContain('_');
+      
+      const decoded = decodeToken(result.tokenStr);
+      expect(decoded.success).toBe(true);
+    }
+  });
+
+  test('Should not include hyphen "-" or underscore "_" in bloated tokens and should decode successfully', () => {
+    for (let i = 0; i < 20; i++) {
+      const result = createToken({
+        memberId,
+        deviceId,
+        validity,
+        issuedAt,
+        extraBytes: 50,
+      });
+      expect(result.tokenStr).not.toContain('-');
+      expect(result.tokenStr).not.toContain('_');
+      
+      const decoded = decodeToken(result.tokenStr);
+      expect(decoded.success).toBe(true);
+      expect(decoded.memberId.trim()).toBe(memberId);
+    }
   });
 });

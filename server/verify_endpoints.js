@@ -4,10 +4,11 @@ const http = require('http');
 function post(path, body) {
   return new Promise((resolve, reject) => {
     const postData = JSON.stringify(body);
+    const port = process.env.PORT || 3000;
     const req = http.request(
       {
         hostname: 'localhost',
-        port: 4000,
+        port: port,
         path: path,
         method: 'POST',
         headers: {

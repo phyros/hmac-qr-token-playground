@@ -19,6 +19,8 @@ import {
   XCircle,
   HelpCircle,
   TrendingUp,
+  FolderSync,
+  Download,
 } from 'lucide-react';
 
 const DEVICE_SECRETS = {
@@ -370,8 +372,9 @@ export default function App() {
       Extract the first 12 bytes (96 bits) of the computed hash and append them to the end of the <code>14 + L</code> payload buffer.
     </li>
     <li>
-      <strong>Base64URL Encoding:</strong>
+      <strong>Base64URL Encoding & Retry Check:</strong>
       Convert the full <code>26 + L</code> byte buffer to a standard <strong>Base64URL</strong> string (RFC 4648, replacing <code>+</code> with <code>-</code>, <code>/</code> with <code>_</code>, and trimming trailing <code>=</code> padding).
+      <strong>Note:</strong> To ensure scanner compatibility, if the resulting Base64URL string contains a hyphen (<code>-</code>) or underscore (<code>_</code>), discard the nonce, generate a new random 4-byte nonce, and repeat the process until a clean string is obtained.
     </li>
     <li>
       <strong>Generate QR Code:</strong>
@@ -388,30 +391,38 @@ function generateMemberQR({ memberId, keyId, secretHex, validitySeconds }) {
   const issueTime = Math.floor(Date.now() / 1000);
   const memberIdBuf = Buffer.from(memberId, 'ascii');
   const memberIdLen = memberIdBuf.length;
-  const nonceBuf = crypto.randomBytes(4);
 
-  // Allocate header (4 bytes) + memberId (L bytes) + trailer (10 bytes)
-  const payloadBuf = Buffer.alloc(4 + memberIdLen + 10);
-  payloadBuf.writeUInt8(version, 0);
-  payloadBuf.writeUInt16BE(keyId, 1);
-  payloadBuf.writeUInt8(memberIdLen, 3);
-  memberIdBuf.copy(payloadBuf, 4);
+  let nonceBuf;
+  let tokenStr;
 
-  const trailerOffset = 4 + memberIdLen;
-  payloadBuf.writeUInt32BE(issueTime, trailerOffset);
-  payloadBuf.writeUInt16BE(validitySeconds, trailerOffset + 4);
-  nonceBuf.copy(payloadBuf, trailerOffset + 6, 0, 4);
+  do {
+    nonceBuf = crypto.randomBytes(4);
 
-  // Calculate HMAC-SHA256 and truncate to 12 bytes
-  const secretKey = Buffer.from(secretHex, 'hex');
-  const hmac = crypto.createHmac('sha256', secretKey).update(payloadBuf).digest();
-  const truncatedHmac = hmac.subarray(0, 12);
+    // Allocate header (4 bytes) + memberId (L bytes) + trailer (10 bytes)
+    const payloadBuf = Buffer.alloc(4 + memberIdLen + 10);
+    payloadBuf.writeUInt8(version, 0);
+    payloadBuf.writeUInt16BE(keyId, 1);
+    payloadBuf.writeUInt8(memberIdLen, 3);
+    memberIdBuf.copy(payloadBuf, 4);
 
-  // Combine payload and HMAC
-  const tokenBuf = Buffer.concat([payloadBuf, truncatedHmac]);
+    const trailerOffset = 4 + memberIdLen;
+    payloadBuf.writeUInt32BE(issueTime, trailerOffset);
+    payloadBuf.writeUInt16BE(validitySeconds, trailerOffset + 4);
+    nonceBuf.copy(payloadBuf, trailerOffset + 6, 0, 4);
 
-  // Convert to Base64URL
-  return tokenBuf.toString('base64url');
+    // Calculate HMAC-SHA256 and truncate to 12 bytes
+    const secretKey = Buffer.from(secretHex, 'hex');
+    const hmac = crypto.createHmac('sha256', secretKey).update(payloadBuf).digest();
+    const truncatedHmac = hmac.subarray(0, 12);
+
+    // Combine payload and HMAC
+    const tokenBuf = Buffer.concat([payloadBuf, truncatedHmac]);
+
+    // Convert to Base64URL
+    tokenStr = tokenBuf.toString('base64url');
+  } while (tokenStr.includes('-') || tokenStr.includes('_'));
+
+  return tokenStr;
 }</code></pre>
 
   <h2>4. Reference Python Code Example</h2>
@@ -426,26 +437,30 @@ def generate_member_qr(member_id: str, key_id: int, secret_hex: str, validity_se
     issue_time = int(time.time())
     member_id_bytes = member_id.encode('ascii')
     member_id_len = len(member_id_bytes)
-    nonce = os.urandom(4)
-    
-    # Pack header (version 1B, key_id 2B, member_id_len 1B)
-    header = bytes([version]) + key_id.to_bytes(2, byteorder='big') + bytes([member_id_len])
-    
-    # Pack trailer (issued_at 4B, validity 2B, nonce 4B)
-    trailer = issue_time.to_bytes(4, byteorder='big') + validity_seconds.to_bytes(2, byteorder='big') + nonce
-    
-    # Assemble payload
-    payload = header + member_id_bytes + trailer
-    
-    # Calculate HMAC
     secret_key = bytes.fromhex(secret_hex)
-    signature = hmac.new(secret_key, payload, hashlib.sha256).digest()
-    truncated_signature = signature[:12]
     
-    # Combine and encode to base64url (without padding)
-    full_token = payload + truncated_signature
-    b64_str = base64.urlsafe_b64encode(full_token).decode('ascii')
-    return b64_str.rstrip('=')</code></pre>
+    while True:
+        nonce = os.urandom(4)
+        
+        # Pack header (version 1B, key_id 2B, member_id_len 1B)
+        header = bytes([version]) + key_id.to_bytes(2, byteorder='big') + bytes([member_id_len])
+        
+        # Pack trailer (issued_at 4B, validity 2B, nonce 4B)
+        trailer = issue_time.to_bytes(4, byteorder='big') + validity_seconds.to_bytes(2, byteorder='big') + nonce
+        
+        # Assemble payload
+        payload = header + member_id_bytes + trailer
+        
+        # Calculate HMAC
+        signature = hmac.new(secret_key, payload, hashlib.sha256).digest()
+        truncated_signature = signature[:12]
+        
+        # Combine and encode to base64url (without padding)
+        full_token = payload + truncated_signature
+        b64_str = base64.urlsafe_b64encode(full_token).decode('ascii').rstrip('=')
+        
+        if '-' not in b64_str and '_' not in b64_str:
+            return b64_str</code></pre>
 
 </body>
 </html>`;
@@ -913,7 +928,12 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
           <>
             {/* QR display glass card */}
             <div className="glass p-6 flex flex-col items-center gap-5 text-center relative overflow-hidden animate-glow">
-              <div className="absolute top-0 right-0 p-3">
+              <div className="absolute top-0 right-0 p-3 flex gap-2">
+                {result.retries !== undefined && (
+                  <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-md bg-indigo-500/10 text-indigo-400 border border-indigo-500/25">
+                    {result.retries} {result.retries === 1 ? 'Retry' : 'Retries'}
+                  </span>
+                )}
                 <span className={`text-xs font-mono font-bold px-2 py-1 rounded-md ${
                   result.length > 100 
                     ? 'bg-rose-500/10 text-rose-400 border border-rose-500/25' 
@@ -947,6 +967,12 @@ function GeneratorPage({ onTokenGenerated, sendToValidator }) {
                 />
                 <div className="text-[11px] text-slate-500 font-medium">
                   Length: <span className="font-bold text-indigo-400">{result.length}</span> characters
+                  {result.retries !== undefined && (
+                    <>
+                      {' • '}
+                      Retries: <span className="font-bold text-indigo-400">{result.retries}</span>
+                    </>
+                  )}
                 </div>
               </div>
 
