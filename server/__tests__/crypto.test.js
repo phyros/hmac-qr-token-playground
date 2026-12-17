@@ -3,7 +3,7 @@ const { createToken, decodeToken } = require('../utils/crypto');
 const { getDeviceById } = require('../config/devices');
 const replayCache = require('../cache/replayCache');
 
-describe('QR Access Token Testing Platform - Crypto & Validation', () => {
+describe('HMAC QR Token Playground - Crypto & Validation', () => {
   const memberId = 'AB123456789XY';
   const deviceId = 2;
   const validity = 60; // 60 seconds

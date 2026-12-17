@@ -22,5 +22,5 @@ app.get('*', (req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`QR Token testing platform running on http://localhost:${PORT}`);
+  console.log(`HMAC QR Token Playground running on http://localhost:${PORT}`);
 });

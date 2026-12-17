@@ -1,7 +1,7 @@
 {
-  "name": "qr-token-testing-backend",
+  "name": "hmac-qr-token-playground-server",
   "version": "1.0.0",
-  "description": "Backend for QR Access Token Testing Platform",
+  "description": "API server for HMAC QR Token Playground",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

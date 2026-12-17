@@ -496,7 +496,7 @@ def generate_member_qr(member_id: str, key_id: int, secret_hex: str, validity_se
             </div>
             <div>
               <h1 className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-200 via-indigo-100 to-white bg-clip-text text-transparent">
-                QR Auth Testing Platform
+                HMAC QR Token Playground
               </h1>
               <p className="text-xs text-slate-400 font-medium">HMAC-SHA256 Token Lifecycle Validator</p>
             </div>
@@ -555,7 +555,7 @@ def generate_member_qr(member_id: str, key_id: int, secret_hex: str, validity_se
 
       {/* Footer */}
       <footer className="border-t border-[rgba(255,255,255,0.06)] bg-slate-950/80 py-5 text-center text-xs text-slate-500">
-        <p>© 2026 QR Access Token Testing Platform | Dev & QA Simulation Only</p>
+        <p>© 2026 HMAC QR Token Playground | For learning and testing only</p>
       </footer>
     </div>
   );

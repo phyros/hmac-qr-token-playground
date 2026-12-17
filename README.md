@@ -1,4 +1,4 @@
-# HMAC Signing and Validating
+# HMAC QR Token Playground
 
 A small web app that shows how HMAC-signed access tokens work, and lets you test your own implementation against a reference one.
 

@@ -1,7 +1,7 @@
 {
-  "name": "qr-token-testing-platform",
+  "name": "hmac-qr-token-playground",
   "version": "1.0.0",
-  "description": "Unified QR Access Token Verification and Lifecycle Testing Platform",
+  "description": "Playground for learning HMAC-signed QR tokens and testing your own implementations",
   "scripts": {
     "install-all": "npm install --prefix client && npm install --prefix server",
     "build": "npm run build --prefix client",
